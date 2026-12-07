@@ -63,13 +63,16 @@ class AppServices {
     final CartStorage cartStorage = CartStorage(store);
     final NotificationsController notifications =
         NotificationsController(HttpNotificationRepository(api));
+    final SessionController session =
+        SessionController(HttpAuthRepository(api, store, secretStore));
     final AppServices services = AppServices._(
       store: store,
       isDemo: false,
       api: api,
-      session: SessionController(HttpAuthRepository(api, store, secretStore)),
+      session: session,
       catalog: catalog,
-      cart: CartController(cartStorage, catalog),
+      cart: CartController(cartStorage, catalog,
+          remote: HttpCartSync(api), isSignedIn: () => session.isSignedIn),
       wishlist: WishlistController(cartStorage),
       orders: OrdersController(HttpOrderRepository(api), notifications),
       addresses: AddressController(HttpAddressRepository(api)),
@@ -160,12 +163,17 @@ class AppServices {
       wishlist.load(),
       settings.load(),
     ]);
+    // Signed in: show the account's cart, which may have changed on the website.
+    // Not awaited: a sleeping server must not hold the splash screen.
+    if (session.isSignedIn) cart.pullFromServer();
   }
 
-  /// Signs out and clears every per-account controller. Cart and wishlist are
-  /// device-local shopping state and are kept.
+  /// Signs out and clears every per-account controller. The cart is this
+  /// account's (it lives on the server) so it is cleared here only, and comes
+  /// back on the next sign-in. The wishlist is device-local and is kept.
   Future<void> signOut() async {
     await session.signOut();
+    cart.clear(); // signed out now, so this does not empty the server cart
     _resetAccountState();
   }
 

@@ -203,6 +203,8 @@ class MemorySecretStore implements SecretStore {
 abstract final class StoreKeys {
   static const String session = 'session';
   static const String cart = 'cart';
+  /// Set while a cart change has not reached the server yet.
+  static const String cartDirty = 'cart.dirty';
   static const String wishlist = 'wishlist';
   static const String addresses = 'addresses';
   static const String orders = 'orders';

@@ -459,3 +459,21 @@ class HttpQuoteRepository implements QuoteRepository {
     );
   }
 }
+
+//------------------------------------------------------------------------------
+// Cart — the same cart as the website for this account
+//------------------------------------------------------------------------------
+class HttpCartSync implements CartSync {
+  HttpCartSync(this._api);
+
+  final ApiClient _api;
+
+  @override
+  Future<List<CartLine>> fetch() async =>
+      _list(await _api.get('/cart')).map(CartLine.fromJson).toList();
+
+  @override
+  Future<void> save(List<CartLine> lines) => _api.put('/cart', <String, dynamic>{
+        'items': lines.map((CartLine l) => l.toJson()).toList(),
+      });
+}

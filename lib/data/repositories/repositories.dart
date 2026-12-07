@@ -1072,6 +1072,20 @@ class CartStorage {
 
   Future<void> saveWishlist(List<String> ids) =>
       _store.writeStrings(StoreKeys.wishlist, ids);
+
+  /// True while the last cart change has not reached the server.
+  Future<bool> isDirty() async =>
+      (await _store.readStrings(StoreKeys.cartDirty))?.isNotEmpty ?? false;
+
+  Future<void> setDirty(bool dirty) => dirty
+      ? _store.writeStrings(StoreKeys.cartDirty, const <String>['1'])
+      : _store.remove(StoreKeys.cartDirty);
+}
+
+/// The account's cart on the server, shared with the website (GET/PUT /cart).
+abstract class CartSync {
+  Future<List<CartLine>> fetch();
+  Future<void> save(List<CartLine> lines);
 }
 
 //------------------------------------------------------------------------------

@@ -13,12 +13,23 @@ import 'catalog_controller.dart';
 //==============================================================================
 
 class CartController extends ChangeNotifier {
-  CartController(this._storage, this._catalog);
+  /// [remote] and [isSignedIn] are given with the real API only. Signed in,
+  /// every change is also saved on the server, so the website shows the same
+  /// cart. Without them (demo mode) the cart stays on this device.
+  CartController(this._storage, this._catalog,
+      {CartSync? remote, bool Function()? isSignedIn})
+      : _remote = remote,
+        _isSignedIn = isSignedIn ?? (() => false);
 
   static const double gstRate = 0.18;
 
   final CartStorage _storage;
   final CatalogController _catalog;
+  final CartSync? _remote;
+  final bool Function() _isSignedIn;
+
+  /// Saves run one after another, so an older one never overwrites a newer one.
+  Future<void> _push = Future<void>.value();
 
   List<CartLine> _lines = <CartLine>[];
   bool _loaded = false;
@@ -137,6 +148,66 @@ class CartController extends ChangeNotifier {
   void _persist() {
     notifyListeners();
     _storage.save(_lines);
+    if (_remote != null && _isSignedIn()) _pushToServer();
+  }
+
+  //----------------------------------------------------------------------------
+  // Server sync (same cart on the app and the website)
+  //----------------------------------------------------------------------------
+  bool get _canSync => _remote != null && _isSignedIn();
+
+  /// Sends the whole cart. A failure (offline) leaves the dirty flag set, so
+  /// the next app start sends it again instead of loading an older copy.
+  Future<void> _pushToServer() {
+    final List<CartLine> snapshot = List<CartLine>.of(_lines);
+    _push = _push.then((_) async {
+      try {
+        await _storage.setDirty(true);
+        await _remote!.save(snapshot);
+        await _storage.setDirty(false);
+      } catch (e) {
+        debugPrint('Cart not synced yet: $e');
+      }
+    });
+    return _push;
+  }
+
+  /// App start, already signed in: load the account's cart from the server,
+  /// which has the latest copy (it may have changed on the website). If this
+  /// device has a change the server never got, send that instead.
+  Future<void> pullFromServer() async {
+    if (!_canSync) return;
+    try {
+      if (await _storage.isDirty()) {
+        await _pushToServer();
+        return;
+      }
+      _lines = List<CartLine>.of(await _remote!.fetch());
+      _storage.save(_lines);
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Could not load the saved cart: $e');
+    }
+  }
+
+  /// Right after sign-in: keep what was added before signing in AND what the
+  /// account already had (e.g. from the website). Same line twice → the
+  /// larger quantity. The result is saved back to the server.
+  Future<void> mergeWithServer() async {
+    if (!_canSync) return;
+    try {
+      for (final CartLine s in await _remote!.fetch()) {
+        final CartLine? mine = lineFor(s.productId, size: s.size);
+        if (mine == null) {
+          _lines.add(s);
+        } else if (s.quantity > mine.quantity) {
+          _replace(mine, mine.copyWith(quantity: s.quantity));
+        }
+      }
+      _persist();
+    } catch (e) {
+      debugPrint('Could not load the saved cart: $e');
+    }
   }
 
   //----------------------------------------------------------------------------

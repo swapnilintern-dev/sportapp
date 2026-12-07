@@ -100,6 +100,8 @@ class _OtpScreenState extends State<OtpScreen> {
     try {
       final AppServices services = AppScope.of(context);
       await services.session.verifyOtp(code);
+      // Same cart as the website: add the account's saved cart to this one.
+      await services.cart.mergeWithServer();
       // Demo mode: welcome the buyer on their first sign-in on this device.
       await services.notifications.load();
       if (services.notifications.localEvents &&
